@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rifas FuentesRD</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+*{ user-select:none; }
+
+body{
+  margin:0;
+  font-family:Arial;
+  background:#fff;
+}
+
+header{
+  background:#000;
+  color:#fff;
+  text-align:center;
+  padding:15px;
+}
+
+#marca span:last-child{
+  color:#00c853;
+  font-weight:bold;
+}
+
+section{ padding:15px; }
+
+input,button{
+  width:100%;
+  padding:12px;
+  margin-top:10px;
+  font-size:16px;
+}
+
+button{
+  background:#00c853;
+  color:#fff;
+  border:none;
+  border-radius:6px;
+}
+
+#login,#admin{ display:none; }
+
+.boleto{
+  border:1px solid #00c853;
+  padding:8px;
+  margin:5px 0;
+  border-radius:6px;
+}
+
+.vendido{ background:#eee; opacity:0.6; }
+.seleccionado{ background:#00c853; color:#fff; }
+</style>
+</head>
+
+<body>
+
+<header id="titulo">
+  <div id="marca">
+    <span>Rifas </span><span>FuentesRD</span>
+  </div>
+  <div id="nombreRifaTxt"></div>
+</header>
+
+<section id="publico">
+  <h3>Reglas</h3>
+  <div id="reglas"></div>
+
+  <h3>Selecciona tus números</h3>
+  <input id="nombre" placeholder="Nombre">
+  <input id="telefono" placeholder="Teléfono">
+  <div id="lista"></div>
+  <button onclick="comprar()">Confirmar compra</button>
+</section>
+
+<section id="login">
+  <h3>Login admin</h3>
+  <input id="pass" type="password" placeholder="Contraseña">
+  <button onclick="loginAdmin()">Entrar</button>
+</section>
+
+<section id="admin">
+  <h3>Crear / Reiniciar rifa</h3>
+  <input id="nombreRifa" placeholder="Nombre de la rifa / botella">
+  <input id="reglasTxt" placeholder="Reglas">
+  <input id="total" type="number" placeholder="Cantidad de boletos">
+  <button onclick="crearRifa()">Crear / Reiniciar rifa</button>
+  <button onclick="logout()">Cerrar sesión</button>
+</section>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.8.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyB2F620M9Zw8mM9Zw8m",
+  authDomain: "catalogo-392cf.firebaseapp.com",
+  projectId: "catalogo-392cf",
+  storageBucket: "catalogo-392cf.firebasestorage.app",
+  messagingSenderId: "1026140572762",
+  appId: "1:1026140572762:web:9224654b818c691722dc63"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const ref = doc(db,"rifas","actual");
+
+let seleccionados=[];
+let dataCache=null;
+
+/* LOGIN OCULTO 4s */
+let t;
+titulo.addEventListener("pointerdown",()=>{
+  t=setTimeout(()=>{
+    login.style.display="block";
+    publico.style.display="none";
+  },4000);
+});
+titulo.addEventListener("pointerup",()=>clearTimeout(t));
+
+window.loginAdmin=()=>{
+  if(pass.value==="Fuentesr31"){
+    login.style.display="none";
+    admin.style.display="block";
+  }else{
+    alert("Contraseña incorrecta");
+  }
+};
+
+window.logout=()=>{
+  admin.style.display="none";
+  publico.style.display="block";
+};
+
+/* CREAR / REINICIAR RIFA */
+window.crearRifa=async()=>{
+  let boletos=[];
+  for(let i=1;i<=total.value;i++){
+    boletos.push({numero:i,vendido:false,nombre:"",telefono:""});
+  }
+
+  await setDoc(ref,{
+    nombre:nombreRifa.value,
+    reglas:reglasTxt.value,
+    boletos
+  });
+
+  alert("Rifa creada / reiniciada correctamente");
+};
+
+/* SELECCIÓN DE BOLETOS */
+window.toggle=(n)=>{
+  if(seleccionados.includes(n)){
+    seleccionados=seleccionados.filter(x=>x!==n);
+  }else{
+    seleccionados.push(n);
+  }
+  render();
+};
+
+/* COMPRAR */
+window.comprar=async()=>{
+  if(!nombre.value){
+    alert("Ingresa tu nombre");
+    return;
+  }
+  if(seleccionados.length===0){
+    alert("Selecciona al menos un boleto");
+    return;
+  }
+
+  const snap=await getDoc(ref);
+  let data=snap.data();
+  let comprados=[];
+
+  data.boletos.forEach(b=>{
+    if(seleccionados.includes(b.numero) && !b.vendido){
+      b.vendido=true;
+      b.nombre=nombre.value;
+      b.telefono=telefono.value;
+      comprados.push(b.numero);
+    }
+  });
+
+  await updateDoc(ref,{boletos:data.boletos});
+  generarPDF(data.nombre,comprados);
+  seleccionados=[];
+};
+
+/* PDF */
+function generarPDF(rifa,nums){
+  const {jsPDF}=window.jspdf;
+  const pdf=new jsPDF();
+  pdf.text("Comprobante - Rifas FuentesRD",10,10);
+  pdf.text("Rifa: "+rifa,10,20);
+  pdf.text("Nombre: "+nombre.value,10,30);
+  pdf.text("Teléfono: "+telefono.value,10,40);
+  pdf.text("Boletos: "+nums.join(", "),10,50);
+  pdf.save("comprobante.pdf");
+}
+
+/* RENDER */
+function render(){
+  if(!dataCache) return;
+  lista.innerHTML="";
+  dataCache.boletos.forEach(b=>{
+    let cls="boleto";
+    if(b.vendido) cls+=" vendido";
+    if(seleccionados.includes(b.numero)) cls+=" seleccionado";
+
+    lista.innerHTML+=`
+      <div class="${cls}" ${!b.vendido?`onclick="toggle(${b.numero})"`:''}>
+        #${b.numero} – ${b.vendido?b.nombre:"Disponible"}
+      </div>`;
+  });
+}
+
+/* LISTENER */
+onSnapshot(ref,(docu)=>{
+  if(!docu.exists()) return;
+  dataCache=docu.data();
+  nombreRifaTxt.innerText=dataCache.nombre;
+  reglas.innerText=dataCache.reglas;
+
+  // NOTIFICACIÓN DE REGLAS
+  alert("Rifa: "+dataCache.nombre+"\n\nReglas:\n"+dataCache.reglas);
+
+  render();
+});
+</script>
+
+</body>
+</html>
